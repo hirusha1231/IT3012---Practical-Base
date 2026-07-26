@@ -38,6 +38,29 @@ class VisualGridHuntGame:
         self.score = 0
         self.steps = 0
         self.collision = False
+        
+        # NEW: Add toxic traps
+        self.toxic_traps = set()
+        self._initialize_toxic_traps()
+
+    def _initialize_toxic_traps(self):
+        """Initialize toxic traps avoiding walls, food, opponents, and agent start."""
+        # Get all valid positions
+        valid_positions = []
+        for x in range(self.width):
+            for y in range(self.height):
+                pos = (x, y)
+                # Avoid agent start, walls, food, and opponent positions
+                if (pos != (0, 0) and 
+                    pos not in self.walls and 
+                    pos not in self.food_positions and
+                    pos not in [tuple(op) for op in self.opponents]):
+                    valid_positions.append(pos)
+        
+        # Add 3 traps in random valid positions
+        num_traps = min(3, len(valid_positions))
+        if valid_positions:
+            self.toxic_traps = set(random.sample(valid_positions, num_traps))
 
     def get_percept(self) -> dict:
         return {
@@ -47,7 +70,8 @@ class VisualGridHuntGame:
             'hit_wall': tuple(self.agent_pos) in self.walls,
             'collision': self.collision,
             'score': self.score,
-            'remaining_food': len(self.food_positions)
+            'remaining_food': len(self.food_positions),
+            'smells_toxin': tuple(self.agent_pos) in self.toxic_traps  # NEW SENSOR
         }
 
     def execute_action(self, action: str):
@@ -72,6 +96,11 @@ class VisualGridHuntGame:
         if tuple_pos in self.food_positions:
             self.food_positions.remove(tuple_pos)
             self.score += 20
+            
+        # NEW: Check for toxic trap after movement
+        if tuple_pos in self.toxic_traps:
+            self.score -= 15
+            print(f"💀 Stepped on toxic trap! Score: {self.score}")
 
         for op in self.opponents:
             move = random.choice(['Up', 'Down', 'Left', 'Right', 'Stay'])
@@ -138,6 +167,29 @@ class GridGameGUI:
                 if self.cell_size >= 40 and (x, y) in self.env.walls:
                     self.canvas.create_text(x1 + self.cell_size / 2, y1 + self.cell_size / 2, text="W", fill="white",
                                             font=("Arial", 8, "bold"))
+        
+        # NEW: Draw toxic traps
+        for tx, ty in self.env.toxic_traps:
+            x1 = tx * self.cell_size
+            y1 = (self.env.height - 1 - ty) * self.cell_size
+            x2 = x1 + self.cell_size
+            y2 = y1 + self.cell_size
+            
+            # Draw purple circle with hazard symbol
+            self.canvas.create_oval(
+                x1 + self.cell_size * 0.15, 
+                y1 + self.cell_size * 0.15,
+                x1 + self.cell_size * 0.85, 
+                y1 + self.cell_size * 0.85,
+                fill="purple", 
+                outline="darkorchid"
+            )
+            self.canvas.create_text(
+                x1 + self.cell_size / 2, 
+                y1 + self.cell_size / 2, 
+                text="☢️", 
+                font=("Arial", 10)
+            )
 
         for fx, fy in self.env.food_positions:
             offset = self.cell_size * 0.25
